@@ -1,0 +1,294 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-1.1.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        Int       @id @default(autoincrement())
+  name      String
+  email     String    @unique
+  password  String
+  role      UserRole  @default(MECHANIC)
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  mechanic  Mechanic?
+  isHidden  Boolean   @default(false)
+
+  @@map("users")
+}
+
+model Mechanic {
+  id            Int            @id @default(autoincrement())
+  userId        Int            @unique
+  phone         String?
+  role          String         @default("Mecânico")
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  user          User           @relation(fields: [userId], references: [id])
+  serviceOrders ServiceOrder[]
+
+  @@map("mechanics")
+}
+
+model Client {
+  id        Int       @id @default(autoincrement())
+  name      String
+  cpfCnpj   String?   @unique
+  phone     String?
+  email     String?
+  address   String?
+  notes     String?       @db.Text
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  vehicles  Vehicle[]
+
+  @@map("clients")
+}
+
+model Vehicle {
+  id            Int            @id @default(autoincrement())
+  clientId      Int
+  plate         String         @unique
+  brand         String
+  model         String
+  year          Int
+  color         String?
+  km            Int?
+  fuel          String?
+  chassis       String?
+  notes         String?
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  serviceOrders ServiceOrder[]
+  client        Client         @relation(fields: [clientId], references: [id])
+
+  @@map("vehicles")
+}
+
+model ServiceCatalog {
+  id            Int         @id @default(autoincrement())
+  name          String
+  description   String?       @db.Text
+  basePrice     Decimal     @db.Decimal(10, 2)
+  estimatedTime Int?
+  active        Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  osServices    OSService[]
+  bookable      Boolean @default(false)
+  appointments  Appointment[]
+
+  @@map("service_catalog")
+}
+
+model Part {
+  id        Int      @id @default(autoincrement())
+  name      String
+  code      String?  @unique
+  brand     String?
+  unit      String   @default("un")
+  costPrice Decimal  @db.Decimal(10, 2)
+  salePrice Decimal  @db.Decimal(10, 2)
+  stock     Int      @default(0)
+  minStock  Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  osParts   OSPart[]
+
+  @@map("parts")
+}
+
+model ServiceOrder {
+  id            Int           @id @default(autoincrement())
+  number        String        @unique
+  vehicleId     Int
+  mechanicId    Int?
+  status        OSStatus      @default(BUDGET)
+  complaint     String        @db.Text
+  diagnosis     String?       @db.Text
+  internalNotes String?       @db.Text
+  kmEntry       Int?
+  entryDate     DateTime      @default(now())
+  expectedDate  DateTime?
+  completedDate DateTime?
+  deliveredDate DateTime?
+  approved      Boolean       @default(false)
+  approvedAt    DateTime?
+  totalServices Decimal       @default(0) @db.Decimal(10, 2)
+  totalParts    Decimal       @default(0) @db.Decimal(10, 2)
+  discount      Decimal       @default(0) @db.Decimal(10, 2)
+  totalAmount   Decimal       @default(0) @db.Decimal(10, 2)
+  paidAmount    Decimal       @default(0) @db.Decimal(10, 2)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  checklist     OSChecklist[]
+  history       OSHistory[]
+  parts         OSPart[]
+  services      OSService[]
+  payments      Payment[]
+  mechanic      Mechanic?     @relation(fields: [mechanicId], references: [id])
+  vehicle       Vehicle       @relation(fields: [vehicleId], references: [id])
+
+  @@map("service_orders")
+}
+
+model OSService {
+  id          Int             @id @default(autoincrement())
+  osId        Int
+  catalogId   Int?
+  name        String
+  description String?
+  quantity    Int             @default(1)
+  unitPrice   Decimal         @db.Decimal(10, 2)
+  total       Decimal         @db.Decimal(10, 2)
+  createdAt   DateTime        @default(now())
+  catalog     ServiceCatalog? @relation(fields: [catalogId], references: [id])
+  os          ServiceOrder    @relation(fields: [osId], references: [id], onDelete: Cascade)
+
+  @@map("os_services")
+}
+
+model OSPart {
+  id        Int          @id @default(autoincrement())
+  osId      Int
+  partId    Int?
+  name      String
+  quantity  Int          @default(1)
+  costPrice Decimal      @db.Decimal(10, 2)
+  salePrice Decimal      @db.Decimal(10, 2)
+  total     Decimal      @db.Decimal(10, 2)
+  createdAt DateTime     @default(now())
+  os        ServiceOrder @relation(fields: [osId], references: [id], onDelete: Cascade)
+  part      Part?        @relation(fields: [partId], references: [id])
+
+  @@map("os_parts")
+}
+
+model Payment {
+  id           Int           @id @default(autoincrement())
+  osId         Int
+  method       PaymentMethod
+  amount       Decimal       @db.Decimal(10, 2)
+  installments Int?
+  notes        String?
+  paidAt       DateTime      @default(now())
+  createdAt    DateTime      @default(now())
+  os           ServiceOrder  @relation(fields: [osId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model OSChecklist {
+  id     Int          @id @default(autoincrement())
+  osId   Int
+  item   String
+  status CheckStatus  @default(OK)
+  notes  String?
+  os     ServiceOrder @relation(fields: [osId], references: [id], onDelete: Cascade)
+
+  @@map("os_checklist")
+}
+
+model OSHistory {
+  id         Int          @id @default(autoincrement())
+  osId       Int
+  fromStatus OSStatus?
+  toStatus   OSStatus
+  notes      String?
+  changedBy  String?
+  createdAt  DateTime     @default(now())
+  os         ServiceOrder @relation(fields: [osId], references: [id], onDelete: Cascade)
+
+  @@map("os_history")
+}
+
+enum UserRole {
+  OWNER
+  MECHANIC
+  RECEPTIONIST
+}
+
+enum OSStatus {
+  BUDGET
+  APPROVED
+  IN_PROGRESS
+  WAITING_PART
+  DONE
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  PIX
+  DEBIT_CARD
+  CREDIT_CARD
+  INSTALLMENT
+  BANK_TRANSFER
+  CHECK
+}
+
+enum CheckStatus {
+  OK
+  DAMAGED
+  MISSING
+  NOT_CHECKED
+}
+
+model Appointment {
+  id              Int      @id @default(autoincrement())
+  clientName      String
+  clientPhone     String
+  clientEmail     String?
+  vehiclePlate    String
+  vehicleBrand    String
+  vehicleModel    String
+  vehicleYear     String
+  serviceId       Int
+  scheduledDate   DateTime
+  scheduledTime   String   // HH:mm
+  status          AppointmentStatus @default(PENDING)
+  notes           String?  @db.Text
+  address         String?
+  addressNumber   String?
+  neighborhood    String?
+  city            String?
+  state           String?
+  zipCode         String?
+  createdAt       DateTime @default(now())
+  service         ServiceCatalog @relation(fields: [serviceId], references: [id])
+  
+  @@map("appointments")
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+model ScheduleConfig {
+  id            Int      @id @default(autoincrement())
+  dayOfWeek     Int      // 0=Dom, 1=Seg, ..., 6=Sab
+  isOpen        Boolean  @default(true)
+  openTime      String   // HH:mm
+  closeTime     String   // HH:mm
+  slotDuration  Int      @default(60) // minutos
+  maxSlots      Int      @default(4)  // agendamentos simultâneos
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@unique([dayOfWeek])
+  @@map("schedule_config")
+}
